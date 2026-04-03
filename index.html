@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <style>
+        body { margin: 0; background: #228B22; overflow: hidden; touch-action: none; font-family: sans-serif; }
+        canvas { display: block; }
+        #menu { position: absolute; inset: 0; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; }
+        #menu h1 { color: gold; font-size: 35px; text-shadow: 2px 2px red; }
+        #startBtn { padding: 12px 40px; font-size: 20px; background: gold; border: none; font-weight: bold; border-radius: 5px; }
+        .btn { position: absolute; width: 65px; height: 65px; border-radius: 50%; border: 2px solid #fff; opacity: 0.8; z-index: 10; }
+        #shootBtn { bottom: 20px; right: 100px; background: #00ff00; }
+        #boostBtn { bottom: 20px; right: 20px; background: #0000ff; }
+        #joy { position: absolute; bottom: 20px; left: 20px; width: 80px; height: 80px; background: rgba(255,255,255,0.1); border: 1px solid #fff; border-radius: 10px; }
+        #ui { position: absolute; top: 10px; left: 10px; color: #fff; text-shadow: 1px 1px #000; pointer-events: none; }
+        #msg { position: absolute; top: 40%; left: 50%; transform: translate(-50%,-50%); color: red; font-size: 40px; font-weight: bold; display: none; z-index: 200; }
+    </style>
+</head>
+<body>
+    <div id="menu">
+        <h1>STEEL BALL RUN</h1>
+        <button id="startBtn" onclick="startGame()">START</button>
+    </div>
+    <div id="msg">MATCH OVER</div>
+    <div id="ui">
+        TIME TO DOWN: <span id="timer">10</span>s | SHARS: <span id="sh">2</span>/2<br>
+        STAMINA: <span id="stamina">100</span>%
+    </div>
+    <div id="shootBtn" class="btn"></div>
+    <div id="boostBtn" class="btn"></div>
+    <div id="joy"></div>
+    <canvas id="g"></canvas>
+
+<script>
+    const canvas = document.getElementById('g');
+    const ctx = canvas.getContext('2d');
+    let pX, targetX, dist = 0, stamina = 100, gameTime = 10;
+    let enemies = [], balls = [], active = false;
+    let speed = 5, isTired = false, ballsInHand = 2;
+
+    function res() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; pX = canvas.width/2; targetX = pX; }
+    window.onresize = res; res();
+
+    function startGame() {
+        document.getElementById('menu').style.display = 'none';
+        document.getElementById('msg').style.display = 'none';
+        dist = 0; stamina = 100; gameTime = 10; speed = 5; enemies = []; balls = []; ballsInHand = 2; active = true;
+        loop();
+        let cd = setInterval(() => {
+            if(gameTime > 0) gameTime--; else speed = 8;
+            if(!active) clearInterval(cd);
+        }, 1000);
+    }
+
+    document.getElementById('joy').addEventListener('touchmove', e => {
+        let rect = e.target.getBoundingClientRect();
+        targetX = ((e.touches[0].clientX - rect.left) / rect.width) * canvas.width;
+        e.preventDefault();
+    }, {passive: false});
+
+    document.getElementById('shootBtn').addEventListener('touchstart', () => {
+        if(active && ballsInHand > 0) {
+            balls.push({x: pX, y: canvas.height - 100, state: 'forward'});
+            ballsInHand--;
+        }
+    });
+
+    let boosting = false;
+    document.getElementById('boostBtn').addEventListener('touchstart', () => boosting = true);
+    document.getElementById('boostBtn').addEventListener('touchend', () => boosting = false);
+
+    function loop() {
+        if(!active) return;
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        dist++;
+
+        if(boosting && stamina > 0 && !isTired) {
+            speed = (gameTime > 0) ? 10 : 15; stamina -= 0.8;
+            if(stamina <= 0) isTired = true;
+        } else {
+            speed = (gameTime > 0) ? 5 : 8;
+            if(stamina < 100) stamina += 0.3;
+            if(stamina > 25) isTired = false;
+            if(isTired) speed = 2;
+        }
+
+        pX += (targetX - pX) * 0.15; // Плавность
+
+        if(dist % 45 === 0) {
+            let type = Math.random() < 0.4 ? 'stone' : 'red';
+            enemies.push({
+                x: Math.random()*canvas.width, 
+                y: -50, 
+                type: type, 
+                vX: (Math.random() - 0.5) * 4,
+                vY: 2 + Math.random() * 3
+            });
+        }
+        
+        enemies.forEach((en, i) => {
+            en.vY += 0.02;
+            en.y += en.vY + speed/2;
+            en.x += en.vX;
+            if(en.x < 0 || en.x > canvas.width) en.vX *= -1;
+
+            ctx.fillStyle = (en.type === 'stone') ? '#8B4513' : 'red';
+            ctx.fillRect(en.x-15, en.y-15, 30, 30);
+
+            if(Math.hypot(pX - en.x, (canvas.height-100) - en.y) < 35) {
+                active = false;
+                document.getElementById('msg').style.display = 'block';
+                setTimeout(() => document.getElementById('menu').style.display = 'flex', 2000);
+            }
+        });
+
+        ctx.fillStyle = '#00ff00';
+        balls.forEach((b, bi) => {
+            if(b.state === 'forward') {
+                b.y -= 10; // Медленный полет вперед
+                if(b.y < 50) b.state = 'return';
+            } else {
+                b.x += (pX - b.x) * 0.1;
+                b.y += 12;
+                if(b.y > canvas.height - 100) {
+                    balls.splice(bi, 1);
+                    ballsInHand = Math.min(2, ballsInHand + 1);
+                }
+            }
+            ctx.beginPath(); ctx.arc(b.x, b.y, 8, 0, 7); ctx.fill();
+
+            enemies.forEach((en, ei) => {
+                // ШАР РАЗРУШАЕТ ТОЛЬКО КАМНИ
+                if(en.type === 'stone' && Math.hypot(b.x-en.x, b.y-en.y) < 30) {
+                    enemies.splice(ei,1);
+                    b.state = 'return';
+                }
+            });
+        });
+
+        ctx.fillStyle = isTired ? 'gray' : 'gold';
+        ctx.beginPath(); ctx.arc(pX, canvas.height-100, 25, 0, 7); ctx.fill();
+        ctx.lineWidth=4; ctx.strokeStyle= boosting ? 'cyan' : '#fff'; ctx.stroke();
+
+        document.getElementById('timer').innerText = gameTime;
+        document.getElementById('stamina').innerText = Math.floor(stamina);
+        document.getElementById('sh').innerText = ballsInHand;
+
+        enemies = enemies.filter(e => e.y < canvas.height + 100);
+        requestAnimationFrame(loop);
+    }
+</script>
+</body>
+  </html>
