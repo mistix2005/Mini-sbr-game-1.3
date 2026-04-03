@@ -84,7 +84,7 @@
             if(isTired) speed = 2;
         }
 
-        pX += (targetX - pX) * 0.25; // Плавность
+        pX += (targetX - pX) * 0.010; // Плавность
 
         if(dist % 45 === 0) {
             let type = Math.random() < 0.4 ? 'stone' : 'red';
